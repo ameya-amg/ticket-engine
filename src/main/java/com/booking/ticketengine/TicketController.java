@@ -15,7 +15,6 @@ public class TicketController {
 
     private final SeatRepository seatRepository;
 
-    // Spring automatically injects SeatRepository here (Dependency Injection!)
     public TicketController(SeatRepository seatRepository) {
         this.seatRepository = seatRepository;
     }
@@ -31,7 +30,7 @@ public class TicketController {
             @PathVariable String seatId,
             @RequestParam(defaultValue = "Guest") String user) {
 
-        Optional<Seat> optionalSeat = seatRepository.findById(seatId);
+     Optional<Seat> optionalSeat = seatRepository.findByIdForUpdate(seatId);
         if (optionalSeat.isEmpty()) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body("Seat " + seatId + " does not exist.");
@@ -43,10 +42,29 @@ public class TicketController {
                     .body("Seat " + seatId + " is already booked!");
         }
 
+        // Simulate a 50ms payment/validation check before confirming
+        try {
+            Thread.sleep(50);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+
         seat.setBooked(true);
         seat.setBookedBy(user);
         seatRepository.save(seat);
 
         return ResponseEntity.ok("Success! Booked seat " + seatId + " for " + user);
+    }
+
+    @PostMapping("/reset")
+    @Transactional
+    public String resetAllSeats() {
+        List<Seat> seats = seatRepository.findAll();
+        for (Seat seat : seats) {
+            seat.setBooked(false);
+            seat.setBookedBy(null);
+        }
+        seatRepository.saveAll(seats);
+        return "All seats reset to AVAILABLE!";
     }
 }
