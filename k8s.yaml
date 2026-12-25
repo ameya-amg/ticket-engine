@@ -1,0 +1,80 @@
+# 1. PostgreSQL Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: ticketdb
+            - name: POSTGRES_USER
+              value: postgres
+            - name: POSTGRES_PASSWORD
+              value: postgres
+---
+# 2. PostgreSQL Internal Service (DNS name: postgres-service)
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-service
+spec:
+  selector:
+    app: postgres
+  ports:
+    - port: 5432
+      targetPort: 5432
+---
+# 3. Ticket Engine Deployment (3 Replicas!)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ticket-engine
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: ticket-engine
+  template:
+    metadata:
+      labels:
+        app: ticket-engine
+    spec:
+      containers:
+        - name: ticket-engine
+          image: ticket-engine:1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8081
+          env:
+            - name: DB_URL
+              value: jdbc:postgresql://postgres-service:5432/ticketdb
+            - name: DB_USER
+              value: postgres
+            - name: DB_PASS
+              value: postgres
+---
+# 4. Ticket Engine Load-Balancing Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: ticket-engine-service
+spec:
+  selector:
+    app: ticket-engine
+  ports:
+    - port: 8081
+      targetPort: 8081
