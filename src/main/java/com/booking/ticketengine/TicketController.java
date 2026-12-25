@@ -1,50 +1,52 @@
 package com.booking.ticketengine;
 
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.List;
+import java.util.Optional;
 
 @RestController
 @RequestMapping("/seats")
 public class TicketController {
 
-    // Temporary in-memory seat storage (we will replace this with PostgreSQL in Stage 2)
-    private final Map<String, String> seats = new LinkedHashMap<>();
+    private final SeatRepository seatRepository;
 
-    public TicketController() {
-        seats.put("A1", "AVAILABLE");
-        seats.put("A2", "AVAILABLE");
-        seats.put("A3", "AVAILABLE");
-        seats.put("A4", "AVAILABLE");
-        seats.put("A5", "AVAILABLE");
+    // Spring automatically injects SeatRepository here (Dependency Injection!)
+    public TicketController(SeatRepository seatRepository) {
+        this.seatRepository = seatRepository;
     }
 
-    // 1. View all seats: GET http://localhost:8081/seats
     @GetMapping
-    public Map<String, String> getAllSeats() {
-        return seats;
+    public List<Seat> getAllSeats() {
+        return seatRepository.findAll(Sort.by("id"));
     }
 
-    // 2. Book a seat: POST http://localhost:8081/seats/A1/book?user=Ameya
     @PostMapping("/{seatId}/book")
+    @Transactional
     public ResponseEntity<String> bookSeat(
             @PathVariable String seatId,
             @RequestParam(defaultValue = "Guest") String user) {
 
-        if (!seats.containsKey(seatId)) {
+        Optional<Seat> optionalSeat = seatRepository.findById(seatId);
+        if (optionalSeat.isEmpty()) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body("Seat " + seatId + " does not exist.");
         }
 
-        if (!seats.get(seatId).equals("AVAILABLE")) {
+        Seat seat = optionalSeat.get();
+        if (seat.isBooked()) {
             return ResponseEntity.status(HttpStatus.CONFLICT)
                     .body("Seat " + seatId + " is already booked!");
         }
 
-        seats.put(seatId, "BOOKED by " + user);
+        seat.setBooked(true);
+        seat.setBookedBy(user);
+        seatRepository.save(seat);
+
         return ResponseEntity.ok("Success! Booked seat " + seatId + " for " + user);
     }
 }
